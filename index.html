@@ -496,12 +496,12 @@
                     <div id="rab-profit-card" class="bg-gradient-to-br from-brand-700 to-indigo-800 p-3.5 rounded-2xl text-white shadow-sm">
                         <span id="rab-profit-label" class="block text-[11px] font-bold uppercase tracking-wider text-brand-200">Estimasi Profit Bersih RAB</span>
                         <div id="rab-profit-display" class="text-lg font-display font-extrabold text-white mt-1">Rp 0</div>
-                        <div id="rab-margin-display" class="text-xs text-brand-200 mt-0.5">Margin: 0% | Realisasi Kas: Rp 0</div>
+                        <div id="rab-margin-display" class="text-xs text-brand-200 mt-0.5">Margin: 0%</div>
                     </div>
                 </div>
             </section>
 
-            <!-- Jadwal & Tracking Termin Pembayaran Fleksibel (Link Otomatis ke Uang Masuk Sekolah) -->
+            <!-- Jadwal & Tracking Termin Pembayaran RAB -->
             <section id="rab-termin-section" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
                 <div class="p-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div>
@@ -529,7 +529,7 @@
                         <strong id="termin-total-allocated" class="text-sm font-display font-extrabold text-brand-700">Rp 0 (100%)</strong>
                     </div>
                     <div>
-                        <span class="text-slate-500 block">Sudah Masuk (Buku Kas)</span>
+                        <span class="text-slate-500 block">Total Dibayar (RAB)</span>
                         <strong id="termin-total-paid" class="text-sm font-display font-extrabold text-emerald-600">Rp 0</strong>
                     </div>
                     <div>
@@ -555,13 +555,13 @@
                 </div>
             </section>
 
-            <!-- Ringkasan RAB vs Realisasi Seluruh Pos Sekolah -->
+            <!-- Ringkasan RAB Seluruh Pos Sekolah -->
             <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
                 <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                         <h3 class="font-display text-base font-bold text-slate-800 flex items-center gap-2">
                             <i data-lucide="layers" class="w-4 h-4 text-brand-600"></i>
-                            <span>Perbandingan RAB vs Realisasi Kas (Semua Pos)</span>
+                            <span>Ringkasan RAB (Semua Pos)</span>
                         </h3>
                         <p class="text-xs text-slate-500">Klik baris sekolah untuk membuka rincian RAB pos tersebut</p>
                     </div>
@@ -574,8 +574,6 @@
                                 <th class="py-3 px-4 font-semibold text-right">Pax & Harga</th>
                                 <th class="py-3 px-4 font-semibold text-right">Target Omzet</th>
                                 <th class="py-3 px-4 font-semibold text-right">Total RAB Biaya</th>
-                                <th class="py-3 px-4 font-semibold text-right">Realisasi Keluar (Kas)</th>
-                                <th class="py-3 px-4 font-semibold text-right">Sisa Anggaran</th>
                                 <th class="py-3 px-4 font-semibold text-right">Est. Profit RAB</th>
                             </tr>
                         </thead>
@@ -1254,6 +1252,9 @@
                     }
                 });
             }
+            plan.termins.forEach(t => {
+                if (!Number.isFinite(Number(t.paidAmount))) t.paidAmount = 0;
+            });
             plan.terminCalcMode = "nominal";
             return plan.termins;
         }
@@ -1263,39 +1264,34 @@
             const termins = ensureSchoolTermins(plan);
             const targetOmzet = (Number(plan.pax) || 0) * (Number(plan.pricePerPax) || 0);
 
-            const totalPaid = appState.transactions
-                .filter(t => t.school === schoolName && t.type === "income")
-                .reduce((sum, t) => sum + Number(t.amount || 0), 0);
-
-            let remainingPool = totalPaid;
             let totalAllocatedAmount = 0;
             let totalAllocatedPercent = 0;
 
             const schedule = termins.map((t, idx) => {
                 const dueAmount = Math.round(Number(t.customAmount || 0));
                 const effectivePercent = targetOmzet > 0 ? Number(((dueAmount / targetOmzet) * 100).toFixed(1)) : 0;
+                const paidAmount = Math.max(0, Number(t.paidAmount) || 0);
 
                 totalAllocatedAmount += dueAmount;
                 totalAllocatedPercent += effectivePercent;
 
-                const allocatedPaid = Math.max(0, Math.min(dueAmount, remainingPool));
-                remainingPool = Math.max(0, remainingPool - allocatedPaid);
-                const unpaid = Math.max(0, dueAmount - allocatedPaid);
+                const unpaid = Math.max(0, dueAmount - paidAmount);
 
                 let status = "unpaid";
                 if (dueAmount > 0 && unpaid === 0) status = "paid";
-                else if (allocatedPaid > 0) status = "partial";
+                else if (paidAmount > 0) status = "partial";
 
                 return {
                     ...t,
                     index: idx,
                     dueAmount,
                     effectivePercent,
-                    paidAmount: allocatedPaid,
+                    paidAmount,
                     unpaidAmount: unpaid,
                     status
                 };
             });
+            const totalPaid = schedule.reduce((sum, term) => sum + term.paidAmount, 0);
 
             return {
                 targetOmzet,
@@ -1303,7 +1299,7 @@
                 totalAllocatedPercent: Number(totalAllocatedPercent.toFixed(1)),
                 totalPaid,
                 totalRemaining: Math.max(0, targetOmzet - totalPaid),
-                extraOverpaid: remainingPool,
+                extraOverpaid: Math.max(0, totalPaid - totalAllocatedAmount),
                 schedule
             };
         }
@@ -1364,15 +1360,6 @@
                     ? `<button type="button" onclick="removeTerminRow(${idx})" title="Hapus Termin" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>`
                     : "";
 
-                const payBtnHtml = t.unpaidAmount > 0
-                    ? `<button type="button" onclick="recordTerminPayment('${escapeHTML(schoolName)}', ${idx})"
-                        class="mt-3 w-full py-2 px-3 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center justify-center gap-1.5 transition active:scale-95 no-print">
-                        <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> Catat Bayar (${formatRupiah(t.unpaidAmount)})
-                       </button>`
-                    : `<div class="mt-3 w-full py-2 px-3 rounded-xl text-xs font-bold bg-emerald-100/80 text-emerald-800 text-center flex items-center justify-center gap-1">
-                        <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Terbayar Lunas
-                       </div>`;
-
                 return `
                     <div class="rounded-2xl border ${cardBorder} p-4 flex flex-col justify-between transition">
                         <div class="space-y-2.5">
@@ -1404,15 +1391,16 @@
                                 </div>
                             </div>
 
-                            <!-- Nominal Tagihan & Realisasi -->
+                            <!-- Nominal Tagihan & Pembayaran RAB -->
                             <div class="pt-2 border-t border-slate-200/70 space-y-1 text-xs">
                                 <div class="flex justify-between">
                                     <span class="text-slate-500">Tagihan (${t.effectivePercent}%):</span>
                                     <span class="font-bold text-slate-800">${formatRupiah(t.dueAmount)}</span>
                                 </div>
-                                <div class="flex justify-between">
-                                    <span class="text-slate-500">Sudah Masuk:</span>
-                                    <span class="font-bold text-emerald-600">${formatRupiah(t.paidAmount)}</span>
+                                <div>
+                                    <label class="block text-slate-500 mb-1">Dibayar (RAB):</label>
+                                    <input type="number" min="0" step="10000" value="${t.paidAmount || 0}" onchange="updateTerminField(${idx}, 'paidAmount', this.value)"
+                                        class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-emerald-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
                                 </div>
                                 <div class="flex justify-between">
                                     <span class="text-slate-500">Sisa Termin:</span>
@@ -1421,7 +1409,6 @@
                             </div>
                         </div>
 
-                        ${payBtnHtml}
                     </div>
                 `;
             }).join("");
@@ -1435,7 +1422,7 @@
             const termins = ensureSchoolTermins(plan);
             if (!termins[index]) return;
 
-            if (field === "customAmount") {
+            if (field === "customAmount" || field === "paidAmount") {
                 termins[index][field] = Math.max(0, Number(rawValue) || 0);
             } else {
                 termins[index][field] = String(rawValue || "").trim();
@@ -1492,21 +1479,6 @@
 
             renderRabSection();
             persistAppState(`Sisa alokasi termin ${school} disesuaikan otomatis`);
-        };
-
-        window.recordTerminPayment = function(schoolName, terminIndex) {
-            const info = computeSchoolTerminStatus(schoolName);
-            const term = info.schedule[terminIndex];
-            if (!term) return;
-
-            openTransactionModal();
-            document.getElementById("tx-type-income-radio").checked = true;
-            document.getElementById("tx-school").value = schoolName;
-            onTxSchoolChange();
-            updateCategorySuggestions();
-            document.getElementById("tx-category").value = `Pembayaran Termin ${terminIndex + 1}`;
-            document.getElementById("tx-amount").value = term.unpaidAmount;
-            document.getElementById("tx-description").value = `${term.name} - ${schoolName}`;
         };
 
         // Application State
@@ -2183,14 +2155,10 @@
             const estProfit = omzet - totalRabCost;
             const margin = omzet > 0 ? ((estProfit / omzet) * 100).toFixed(1) : 0;
 
-            const actualExpense = appState.transactions
-                .filter(t => t.school === selectedRabSchool && t.type === 'expense')
-                .reduce((s, t) => s + Number(t.amount || 0), 0);
-
             document.getElementById('rab-omzet-display').textContent = formatRupiah(omzet);
             document.getElementById('rab-hpp-pax-display').textContent = `HPP / Siswa: ${formatRupiah(hppPerPax)}`;
             document.getElementById('rab-profit-display').textContent = formatRupiah(estProfit);
-            document.getElementById('rab-margin-display').textContent = `Margin: ${margin}% | Realisasi Keluar: ${formatRupiah(actualExpense)}`;
+            document.getElementById('rab-margin-display').textContent = `Margin: ${margin}%`;
 
             // Render Overview Comparison Table (All Project Schools)
             const overviewTbody = document.getElementById('rab-overview-tbody');
@@ -2198,10 +2166,6 @@
                 const p = appState.rabPlans[sch] || createDefaultRabPlan(350, 320000, sch);
                 const schOmzet = (Number(p.pax) || 0) * (Number(p.pricePerPax) || 0);
                 const schRabCost = (p.items || []).reduce((s, it) => s + ((Number(it.qty) || 0) * (Number(it.unitPrice) || 0)), 0);
-                const schActualExp = appState.transactions
-                    .filter(t => t.school === sch && t.type === 'expense')
-                    .reduce((s, t) => s + Number(t.amount || 0), 0);
-                const sisaAnggaran = schRabCost - schActualExp;
                 const schEstProfit = schOmzet - schRabCost;
                 const isSelected = sch === selectedRabSchool;
 
@@ -2216,8 +2180,6 @@
                         <td class="py-3 px-4 text-right text-xs text-slate-600">${p.pax} pax &times; ${formatRupiah(p.pricePerPax)}</td>
                         <td class="py-3 px-4 text-right font-semibold text-emerald-600">${formatRupiah(schOmzet)}</td>
                         <td class="py-3 px-4 text-right font-bold text-slate-800">${formatRupiah(schRabCost)}</td>
-                        <td class="py-3 px-4 text-right font-semibold text-rose-600">${formatRupiah(schActualExp)}</td>
-                        <td class="py-3 px-4 text-right font-semibold ${sisaAnggaran >= 0 ? 'text-teal-700' : 'text-rose-600'}">${formatRupiah(sisaAnggaran)}</td>
                         <td class="py-3 px-4 text-right font-display font-bold ${schEstProfit >= 0 ? 'text-brand-700' : 'text-rose-600'}">${formatRupiah(schEstProfit)}</td>
                     </tr>
                 `;
