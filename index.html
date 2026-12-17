@@ -56,14 +56,6 @@
             background: #8b5cf6;
         }
 
-        html:not(.is-authenticated) body > :not(#login-screen) {
-            display: none !important;
-        }
-
-        html.is-authenticated #login-screen {
-            display: none !important;
-        }
-
         @media print {
             body {
                 background-color: white !important;
@@ -84,73 +76,8 @@
             }
         }
     </style>
-    <script>
-        const AFTER_CLASS_LOGIN_KEY = "after-class-website-authenticated";
-
-        try {
-            if (sessionStorage.getItem(AFTER_CLASS_LOGIN_KEY) === "1") {
-                document.documentElement.classList.add("is-authenticated");
-            }
-        } catch (error) {
-            console.warn("Status login tidak dapat dibaca dari session storage.", error);
-        }
-
-        window.submitWebsiteLogin = async function(event) {
-            event.preventDefault();
-            const passwordInput = document.getElementById("website-login-password");
-            const errorMessage = document.getElementById("website-login-error");
-            const submitButton = document.getElementById("website-login-submit");
-            submitButton.disabled = true;
-            errorMessage.classList.add("hidden");
-
-            try {
-                const passwordBytes = new TextEncoder().encode(passwordInput.value);
-                const digest = await crypto.subtle.digest("SHA-256", passwordBytes);
-                const passwordHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-
-                if (passwordHash !== "3212cb757300cfa2fe5c90ce53f782d25c7595b4c0353b4337722ea28eafa5dd") {
-                    errorMessage.textContent = "Password tidak sesuai. Silakan coba lagi.";
-                    errorMessage.classList.remove("hidden");
-                    passwordInput.select();
-                    return;
-                }
-
-                sessionStorage.setItem(AFTER_CLASS_LOGIN_KEY, "1");
-                window.location.reload();
-            } catch (error) {
-                console.error("Verifikasi login gagal.", error);
-                errorMessage.textContent = "Login tidak dapat diverifikasi di browser ini. Coba buka situs melalui HTTPS atau localhost.";
-                errorMessage.classList.remove("hidden");
-            } finally {
-                submitButton.disabled = false;
-            }
-        };
-    </script>
 </head>
 <body class="bg-slate-50 text-slate-800 antialiased selection:bg-brand-200 selection:text-brand-900">
-
-    <main id="login-screen" class="fixed inset-0 z-[100] flex min-h-screen items-center justify-center overflow-y-auto bg-gradient-to-br from-brand-900 via-brand-800 to-indigo-900 px-4 py-10">
-        <section class="w-full max-w-md rounded-3xl border border-white/30 bg-white p-7 shadow-2xl sm:p-9">
-            <div class="mx-auto mb-6 flex h-16 w-32 items-center justify-center rounded-2xl bg-gradient-to-r from-brand-900 via-brand-800 to-indigo-900">
-                <svg viewBox="0 0 260 128" class="h-12 w-auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Logo After Class">
-                    <text x="130" y="64" text-anchor="middle" fill="#ffffff" font-family="'Plus Jakarta Sans', 'Arial Black', Impact, sans-serif" font-weight="900" font-size="68" letter-spacing="-3">After</text>
-                    <text x="130" y="108" text-anchor="middle" fill="#ffffff" font-family="'Brush Script MT', 'Segoe Script', 'Lobster', cursive" font-style="italic" font-weight="700" font-size="66" letter-spacing="-1">Class</text>
-                </svg>
-            </div>
-            <p class="text-center text-xs font-bold uppercase tracking-[0.2em] text-brand-600">Area Terbatas</p>
-            <h1 class="mt-2 text-center font-display text-2xl font-extrabold text-slate-800">Masuk ke After Class</h1>
-            <p class="mt-2 text-center text-sm text-slate-500">Masukkan password untuk melanjutkan ke website.</p>
-
-            <form onsubmit="window.submitWebsiteLogin(event)" class="mt-7 space-y-4">
-                <div>
-                    <label for="website-login-password" class="mb-1.5 block text-sm font-semibold text-slate-700">Password</label>
-                    <input id="website-login-password" type="password" autocomplete="current-password" required autofocus class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-100">
-                </div>
-                <p id="website-login-error" role="alert" class="hidden text-sm font-semibold text-red-600"></p>
-                <button id="website-login-submit" type="submit" class="w-full rounded-xl bg-brand-800 px-4 py-3 font-bold text-white shadow-lg transition hover:bg-brand-700 focus:outline-none focus:ring-4 focus:ring-brand-200 disabled:cursor-wait disabled:opacity-70">Masuk</button>
-            </form>
-        </section>
-    </main>
 
     <!-- Toast Notification Container -->
     <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
