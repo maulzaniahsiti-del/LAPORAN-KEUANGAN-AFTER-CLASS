@@ -3338,11 +3338,8 @@ function jsonResponse(obj, e) {
             }
         };
 
-        // Boot only after the website login succeeds.
-        if (sessionStorage.getItem("after-class-website-authenticated") === "1") {
-            initGoogleSheetsConfig();
-            initFirebase();
-        }
+        initGoogleSheetsConfig();
+        initFirebase();
     </script>
 </body>
 </html>
