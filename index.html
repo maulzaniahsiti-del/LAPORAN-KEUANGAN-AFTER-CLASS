@@ -85,18 +85,24 @@
         }
     </style>
     <script>
-        const AFTER_CLASS_LOGIN_KEY = "after-class-website-authenticated";
-
-        try {
-            if (sessionStorage.getItem(AFTER_CLASS_LOGIN_KEY) === "1") {
+        window.websiteAuthReady = fetch("/api/auth", {
+            credentials: "same-origin",
+            cache: "no-store"
+        }).then(async response => {
+            if (!response.ok) return false;
+            const result = await response.json();
+            if (result.authenticated) {
                 document.documentElement.classList.add("is-authenticated");
             }
-        } catch (error) {
-            console.warn("Status login tidak dapat dibaca dari session storage.", error);
-        }
+            return result.authenticated === true;
+        }).catch(error => {
+            console.error("Status login tidak dapat diperiksa.", error);
+            return false;
+        });
 
         window.submitWebsiteLogin = async function(event) {
             event.preventDefault();
+            const emailInput = document.getElementById("website-login-email");
             const passwordInput = document.getElementById("website-login-password");
             const errorMessage = document.getElementById("website-login-error");
             const submitButton = document.getElementById("website-login-submit");
@@ -104,25 +110,36 @@
             errorMessage.classList.add("hidden");
 
             try {
-                const passwordBytes = new TextEncoder().encode(passwordInput.value);
-                const digest = await crypto.subtle.digest("SHA-256", passwordBytes);
-                const passwordHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-
-                if (passwordHash !== "3212cb757300cfa2fe5c90ce53f782d25c7595b4c0353b4337722ea28eafa5dd") {
-                    errorMessage.textContent = "Password tidak sesuai. Silakan coba lagi.";
-                    errorMessage.classList.remove("hidden");
-                    passwordInput.select();
-                    return;
+                const response = await fetch("/api/auth", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ email: emailInput.value, password: passwordInput.value })
+                });
+                const result = await response.json();
+                if (!response.ok) {
+                    throw new Error(result.error || "Login gagal. Silakan coba lagi.");
                 }
-
-                sessionStorage.setItem(AFTER_CLASS_LOGIN_KEY, "1");
                 window.location.reload();
             } catch (error) {
-                console.error("Verifikasi login gagal.", error);
-                errorMessage.textContent = "Login tidak dapat diverifikasi di browser ini. Coba buka situs melalui HTTPS atau localhost.";
+                errorMessage.textContent = error.message || "Login tidak dapat diproses.";
                 errorMessage.classList.remove("hidden");
             } finally {
                 submitButton.disabled = false;
+            }
+        };
+
+        window.logoutWebsite = async function() {
+            try {
+                const response = await fetch("/api/auth", {
+                    method: "DELETE",
+                    credentials: "same-origin"
+                });
+                if (!response.ok) throw new Error("Sesi belum berhasil diakhiri.");
+                window.location.reload();
+            } catch (error) {
+                console.error("Logout gagal.", error);
+                window.alert("Gagal keluar. Silakan coba lagi.");
             }
         };
     </script>
@@ -139,12 +156,16 @@
             </div>
             <p class="text-center text-xs font-bold uppercase tracking-[0.2em] text-brand-600">Area Terbatas</p>
             <h1 class="mt-2 text-center font-display text-2xl font-extrabold text-slate-800">Masuk ke After Class</h1>
-            <p class="mt-2 text-center text-sm text-slate-500">Masukkan password untuk melanjutkan ke website.</p>
+            <p class="mt-2 text-center text-sm text-slate-500">Masuk dengan akun pengelola untuk melanjutkan ke website.</p>
 
             <form onsubmit="window.submitWebsiteLogin(event)" class="mt-7 space-y-4">
                 <div>
-                    <label for="website-login-password" class="mb-1.5 block text-sm font-semibold text-slate-700">Password</label>
-                    <input id="website-login-password" type="password" autocomplete="current-password" required autofocus class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-100">
+                    <label for="website-login-email" class="mb-1.5 block text-sm font-semibold text-slate-700">Email pengelola</label>
+                    <input id="website-login-email" type="email" autocomplete="username" required autofocus class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-100">
+                </div>
+                <div>
+                    <label for="website-login-password" class="mb-1.5 block text-sm font-semibold text-slate-700">Password pengelola</label>
+                    <input id="website-login-password" type="password" autocomplete="current-password" required class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-100">
                 </div>
                 <p id="website-login-error" role="alert" class="hidden text-sm font-semibold text-red-600"></p>
                 <button id="website-login-submit" type="submit" class="w-full rounded-xl bg-brand-800 px-4 py-3 font-bold text-white shadow-lg transition hover:bg-brand-700 focus:outline-none focus:ring-4 focus:ring-brand-200 disabled:cursor-wait disabled:opacity-70">Masuk</button>
@@ -196,6 +217,9 @@
                     <button onclick="exportExcel()" class="inline-flex items-center gap-1.5 bg-teal-500 hover:bg-teal-400 text-white font-semibold text-xs sm:text-sm px-3.5 py-2 rounded-xl shadow-sm transition active:scale-95">
                         <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
                         <span>Unduh Excel</span>
+                    </button>
+                    <button onclick="window.logoutWebsite()" class="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white border border-white/20 font-medium text-xs sm:text-sm px-3 py-2 rounded-xl transition active:scale-95">
+                        Keluar
                     </button>
                     <button onclick="openSchoolModal()" class="inline-flex items-center gap-1.5 bg-brand-700/70 hover:bg-brand-600 text-white border border-brand-500/40 font-medium text-xs sm:text-sm px-3 py-2 rounded-xl transition active:scale-95">
                         <i data-lucide="school" class="w-4 h-4"></i>
@@ -1151,18 +1175,10 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- FIREBASE & APPLICATION LOGIC                                          -->
+    <!-- APPLICATION LOGIC                                                     -->
     <!-- ===================================================================== -->
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
         // Global App State
-        let db = null;
-        let auth = null;
-        let currentUser = null;
-        let isFirebaseReady = false;
 
         // URL Google Apps Script Web App terpasang permanen untuk Spreadsheet FINANCE REPORT
         const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbzKHKd66tmgE2fYOVqCEnNdMmxJ4mmjTvefmPwMjn_1Tt8DZiw9CyRX85elRkhycGdHqw/exec";
@@ -1612,12 +1628,6 @@
             "Kebutuhan Kantor"
         ];
 
-        // Firestore Document Reference
-        function getDashboardDocRef() {
-            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-            return doc(db, 'artifacts', appId, 'public', 'data', 'yearbook_finance', 'main_dashboard');
-        }
-
         // Sync Status UI Helper
         function setSyncStatus(status, customLabel = null) {
             const badge = document.getElementById('sync-badge');
@@ -1627,7 +1637,7 @@
             if (status === 'connected') {
                 badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 transition-all";
                 dot.className = "w-2 h-2 rounded-full bg-emerald-400";
-                text.textContent = customLabel || (gasWebAppUrl ? "Live Sync (Cloud + Sheets)" : "Live Sync Aktif");
+                text.textContent = customLabel || (gasWebAppUrl ? "Live Sync (Google Sheets)" : "Live Sync Aktif");
             } else if (status === 'saving') {
                 badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/20 text-amber-200 border border-amber-400/30 transition-all";
                 dot.className = "w-2 h-2 rounded-full bg-amber-400 animate-ping";
@@ -1676,116 +1686,36 @@
             }
         }
 
-        // Initialize Firebase & Real-time Listener
-        async function initFirebase() {
-            try {
-                if (typeof __firebase_config === 'undefined' || !__firebase_config) {
-                    throw new Error("Firebase config not found");
+        function initLocalState() {
+            const savedLocal = localStorage.getItem("after_class_yearbook_local_state");
+            if (savedLocal) {
+                try {
+                    appState = JSON.parse(savedLocal);
+                } catch (error) {
+                    console.error("Data lokal tidak dapat dibaca.", error);
                 }
-                const firebaseConfig = JSON.parse(__firebase_config);
-                const app = initializeApp(firebaseConfig);
-                auth = getAuth(app);
-                db = getFirestore(app);
-
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    await signInWithCustomToken(auth, __initial_auth_token);
-                } else {
-                    await signInAnonymously(auth);
-                }
-
-                currentUser = auth.currentUser;
-                isFirebaseReady = true;
-
-                const docRef = getDashboardDocRef();
-                const snap = await getDoc(docRef);
-
-                if (!snap.exists()) {
-                    ensureRabPlansForAllSchools();
-                    await setDoc(docRef, appState);
-                }
-
-                onSnapshot(docRef, (snapshot) => {
-                    if (snapshot.exists()) {
-                        const data = snapshot.data();
-                        appState = {
-                            appTitle: data.appTitle || INITIAL_DATA.appTitle,
-                            appSubtitle: data.appSubtitle || INITIAL_DATA.appSubtitle,
-                            schools: Array.isArray(data.schools) && data.schools.length > 0 ? data.schools : [...INITIAL_DATA.schools],
-                            transactions: Array.isArray(data.transactions) ? data.transactions : [],
-                            rabPlans: data.rabPlans || {},
-                            productionProgress: data.productionProgress || {}
-                        };
-                        ensureRabPlansForAllSchools();
-                        renderAll();
-                        setSyncStatus('connected');
-                    }
-                }, (error) => {
-                    console.error("Firestore Snapshot Error:", error);
-                    setSyncStatus('error');
-                });
-
-            } catch (err) {
-                console.warn("Running in Local/Sheets mode:", err.message);
-                const savedLocal = localStorage.getItem("after_class_yearbook_local_state");
-                if (savedLocal) {
-                    try {
-                        appState = JSON.parse(savedLocal);
-                    } catch (e) {}
-                }
-                ensureRabPlansForAllSchools();
-                renderAll();
-                setSyncStatus('offline');
             }
+            ensureRabPlansForAllSchools();
+            renderAll();
+            setSyncStatus('offline');
         }
 
         // Persist Entire App State
         async function persistAppState(successToastMessage = null, sheetsActionPayload = null) {
             ensureRabPlansForAllSchools();
             localStorage.setItem("after_class_yearbook_local_state", JSON.stringify(appState));
+            renderAll();
 
-            if (!isFirebaseReady || !db) {
-                renderAll();
-                if (successToastMessage) showToast(successToastMessage, "success");
-                if (gasWebAppUrl) {
-                    syncToGoogleSheets(sheetsActionPayload || {
-                        action: "syncAll",
-                        schools: appState.schools,
-                        transactions: appState.transactions,
-                        rabPlans: appState.rabPlans,
-                        productionProgress: appState.productionProgress
-                    });
-                }
-                return;
-            }
-
-            try {
-                setSyncStatus('saving');
-                const docRef = getDashboardDocRef();
-                await setDoc(docRef, {
-                    appTitle: appState.appTitle,
-                    appSubtitle: appState.appSubtitle,
-                    schools: appState.schools,
-                    transactions: appState.transactions,
-                    rabPlans: appState.rabPlans,
-                    productionProgress: appState.productionProgress,
-                    updatedAt: new Date().toISOString()
-                });
-                setSyncStatus('connected');
-                if (successToastMessage) showToast(successToastMessage, "success");
-
-                if (gasWebAppUrl) {
-                    syncToGoogleSheets(sheetsActionPayload || {
-                        action: "syncAll",
-                        schools: appState.schools,
-                        transactions: appState.transactions,
-                        rabPlans: appState.rabPlans,
-                        productionProgress: appState.productionProgress
-                    });
-                }
-            } catch (err) {
-                console.error("Save Error:", err);
-                setSyncStatus('error');
-                showToast("Gagal menyimpan ke cloud. Periksa koneksi Anda.", "error");
+            const payload = sheetsActionPayload || {
+                action: "syncAll",
+                schools: appState.schools,
+                transactions: appState.transactions,
+                rabPlans: appState.rabPlans,
+                productionProgress: appState.productionProgress
+            };
+            const savedToCloud = await syncToGoogleSheets(payload);
+            if (savedToCloud && successToastMessage) {
+                showToast(successToastMessage, "success");
             }
         }
 
@@ -3061,6 +2991,7 @@
  * AFTER CLASS YEARBOOK - GOOGLE APPS SCRIPT INTEGRATION
  * Mendukung sinkronisasi dua arah: doGet(e) & doPost(e)
  * Otomatis mengelola tab: Transaksi, Pos_Sekolah, Ringkasan, RAB_Per_Pos, Progres_Produksi
+         * Set Script Property GAS_WRITE_SECRET sebelum memperbarui deployment.
  */
 
 const SHEET_TRANSAKSI = "Transaksi";
@@ -3119,9 +3050,15 @@ function doGet(e) {
 
 function doPost(e) {
   try {
+    const payload = JSON.parse(e.postData.contents || "{}");
+    const writeSecret = PropertiesService.getScriptProperties().getProperty("GAS_WRITE_SECRET");
+    if (!writeSecret || payload.serverSecret !== writeSecret) {
+      return jsonResponse({ status: "error", message: "Unauthorized" });
+    }
+    delete payload.serverSecret;
+
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     ensureSheetsExist(ss);
-    const payload = JSON.parse(e.postData.contents || "{}");
     const action = payload.action || "syncAll";
 
     if (action === "syncAll") {
@@ -3330,7 +3267,7 @@ function jsonResponse(obj, e) {
             gasWebAppUrl = "";
             localStorage.removeItem(GAS_STORAGE_KEY);
             updateSheetsModalUI();
-            setSyncStatus(isFirebaseReady ? 'connected' : 'offline');
+            setSyncStatus('offline');
             showToast("Koneksi Google Sheets diputus.", "info");
         };
 
@@ -3343,19 +3280,34 @@ function jsonResponse(obj, e) {
         };
 
         async function syncToGoogleSheets(payload) {
-            if (!gasWebAppUrl) return;
+            if (!gasWebAppUrl) {
+                setSyncStatus('error');
+                showToast("URL Google Sheets belum dikonfigurasi.", "error");
+                return false;
+            }
             try {
                 setSyncStatus('saving', 'Menyimpan ke Sheets...');
-                await fetch(gasWebAppUrl, {
+                const response = await fetch("/api/sheets", {
                     method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify(payload)
+                    credentials: "same-origin",
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ payload })
                 });
+                const result = await response.json();
+                if (!response.ok) {
+                    if (response.status === 401) {
+                        await window.logoutWebsite();
+                        return false;
+                    }
+                    throw new Error(result.error || "Server menolak perubahan.");
+                }
                 setSyncStatus('connected', 'Tersinkron ke Sheets');
+                return true;
             } catch (err) {
-                console.warn("Sheets POST warning:", err);
-                setSyncStatus('connected');
+                console.error("Sheets POST failed:", err);
+                setSyncStatus('error');
+                showToast(err.message || "Gagal menyimpan ke Google Sheets.", "error");
+                return false;
             }
         }
 
@@ -3364,14 +3316,14 @@ function jsonResponse(obj, e) {
                 showToast("Masukkan URL Google Apps Script terlebih dahulu.", "error");
                 return;
             }
-            await syncToGoogleSheets({
+            const saved = await syncToGoogleSheets({
                 action: "syncAll",
                 schools: appState.schools,
                 transactions: appState.transactions,
                 rabPlans: appState.rabPlans,
                 productionProgress: appState.productionProgress
             });
-            if (showFeedback) showToast("Seluruh data berhasil dikirim ke Google Sheets!", "success");
+            if (showFeedback && saved) showToast("Seluruh data berhasil dikirim ke Google Sheets!", "success");
         };
 
         function fetchGasJsonp(url) {
@@ -3449,11 +3401,15 @@ function jsonResponse(obj, e) {
             }
         };
 
-        // Boot only after the website login succeeds.
-        if (sessionStorage.getItem("after-class-website-authenticated") === "1") {
+        window.websiteAuthReady.then(isAuthenticated => {
+            if (!isAuthenticated) return;
             initGoogleSheetsConfig();
-            initFirebase();
-        }
+            initLocalState();
+            if (gasWebAppUrl) window.pullFromGoogleSheets(false);
+        }).catch(error => {
+            console.error("Aplikasi gagal dimulai setelah pemeriksaan login.", error);
+            setSyncStatus('error');
+        });
     </script>
 </body>
 </html>
